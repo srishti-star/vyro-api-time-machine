@@ -10,7 +10,7 @@ from analyzer import analyze_changes
 
 
 # ------------------------------
-# PAGE CONFIGURATION
+# CONFIGURATION
 # ------------------------------
 
 st.set_page_config(
@@ -19,203 +19,348 @@ st.set_page_config(
     layout="wide"
 )
 
-
-# ------------------------------
-# HEADER
-# ------------------------------
-
-st.title("⚡ VYRO")
-st.subheader("API Time Machine")
-
-st.write(
-    "Capture, inspect, save, and compare API responses."
-)
-
-st.divider()
+SNAPSHOTS_DIR = Path("snapshots")
+SNAPSHOTS_DIR.mkdir(exist_ok=True)
 
 
 # ------------------------------
-# SNAPSHOT CAPTURE
+# CUSTOM STYLING
 # ------------------------------
 
-st.header("API Snapshot Capture")
+st.markdown("""
+<style>
+    .main-title {
+        font-size: 42px;
+        font-weight: 800;
+        letter-spacing: 2px;
+    }
 
-url = st.text_input(
-    "Enter API URL",
-    placeholder="https://jsonplaceholder.typicode.com/posts/1"
-)
+    .subtitle {
+        color: #888888;
+        font-size: 16px;
+    }
 
-if st.button("Capture & Save Snapshot"):
-
-    if not url.strip():
-        st.warning("Please enter an API URL.")
-
-    else:
-        with st.spinner("Capturing API response..."):
-            result = make_request(url)
-
-        if result["error"]:
-            st.error(result["error"])
-
-        else:
-            snapshot = {
-                "url": url,
-                "status_code": result["status_code"],
-                "captured_at": datetime.now(timezone.utc).isoformat(),
-                "response": result["data"],
-                "error": None
-            }
-
-            snapshots_dir = Path("snapshots")
-            snapshots_dir.mkdir(exist_ok=True)
-
-            filename = (
-                "snapshot_"
-                + datetime.now(timezone.utc).strftime(
-                    "%Y%m%d_%H%M%S_%f"
-                )
-                + ".json"
-            )
-
-            file_path = snapshots_dir / filename
-
-            with open(file_path, "w", encoding="utf-8") as file:
-                json.dump(snapshot, file, indent=4)
-
-            st.success("Snapshot captured and saved!")
-
-            col1, col2 = st.columns(2)
-
-            with col1:
-                st.metric("Status Code", result["status_code"])
-
-            with col2:
-                st.metric(
-                    "Response Type",
-                    type(result["data"]).__name__
-                )
-
-            st.subheader("Response Data")
-            st.json(result["data"])
-
-            st.caption(f"Saved as: {filename}")
+    div[data-testid="stMetric"] {
+        background-color: rgba(128,128,128,0.08);
+        padding: 15px;
+        border-radius: 10px;
+    }
+</style>
+""", unsafe_allow_html=True)
 
 
 # ------------------------------
-# SAVED SNAPSHOTS
+# SIDEBAR
 # ------------------------------
 
-st.divider()
-st.header("Saved Snapshots")
+st.sidebar.title("⚡ VYRO")
+st.sidebar.caption("ENGINEER THE UNEXPECTED")
 
-snapshots_dir = Path("snapshots")
-snapshots_dir.mkdir(exist_ok=True)
-
-snapshot_files = sorted(
-    snapshots_dir.glob("*.json"),
-    key=lambda file: file.stat().st_mtime,
-    reverse=True
-)
-
-if snapshot_files:
-    for file in snapshot_files:
-        st.write(f"📄 {file.name}")
-else:
-    st.info("No snapshots saved yet.")
-
-
-# ------------------------------
-# SNAPSHOT COMPARISON
-# ------------------------------
-
-st.divider()
-st.header("Snapshot Comparison")
-
-snapshot_files = sorted(
-    snapshots_dir.glob("*.json"),
-    key=lambda file: file.stat().st_mtime
-)
-
-if len(snapshot_files) < 2:
-
-    st.info("Capture at least two snapshots to compare.")
-
-else:
-
-    snapshot_names = [
-        file.name for file in snapshot_files
+page = st.sidebar.radio(
+    "NAVIGATION",
+    [
+        "Dashboard",
+        "Capture API",
+        "Snapshots",
+        "Compare Snapshots"
     ]
+)
 
-    col1, col2 = st.columns(2)
+st.sidebar.divider()
+st.sidebar.caption("Developer Intelligence Platform")
+
+
+# ------------------------------
+# HELPER FUNCTION
+# ------------------------------
+
+def get_snapshots():
+    return sorted(
+        SNAPSHOTS_DIR.glob("*.json"),
+        key=lambda file: file.stat().st_mtime,
+        reverse=True
+    )
+
+
+def load_snapshot(file_path):
+    with open(file_path, "r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+# ------------------------------
+# DASHBOARD PAGE
+# ------------------------------
+
+if page == "Dashboard":
+
+    st.markdown(
+        '<div class="main-title">⚡ VYRO</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        '<div class="subtitle">API Time Machine | Developer Intelligence</div>',
+        unsafe_allow_html=True
+    )
+
+    st.divider()
+
+    snapshots = get_snapshots()
+
+    col1, col2, col3 = st.columns(3)
 
     with col1:
-        old_snapshot_name = st.selectbox(
-            "Select older snapshot",
-            snapshot_names,
-            key="old_snapshot"
-        )
+        st.metric("Total Snapshots", len(snapshots))
 
     with col2:
-        new_snapshot_name = st.selectbox(
-            "Select newer snapshot",
-            snapshot_names,
-            index=1,
-            key="new_snapshot"
+        st.metric(
+            "Stored Data",
+            f"{sum(f.stat().st_size for f in snapshots) / 1024:.1f} KB"
         )
 
-    if st.button("Compare Snapshots"):
+    with col3:
+        st.metric("Core Engine", "Operational")
 
-        if old_snapshot_name == new_snapshot_name:
+    st.divider()
 
-            st.warning("Please select two different snapshots.")
+    st.subheader("Recent Snapshots")
+
+    if snapshots:
+        for file in snapshots[:5]:
+            st.write(f"📄 {file.name}")
+    else:
+        st.info("No snapshots yet. Capture your first API response!")
+
+    st.divider()
+
+    st.subheader("About VYRO")
+
+    st.write(
+        "VYRO captures API responses, stores snapshots, "
+        "compares different versions, and identifies "
+        "potentially significant changes."
+    )
+
+
+# ------------------------------
+# CAPTURE API PAGE
+# ------------------------------
+
+elif page == "Capture API":
+
+    st.title("API Snapshot Capture")
+
+    url = st.text_input(
+        "Enter API URL",
+        placeholder="https://jsonplaceholder.typicode.com/posts/1"
+    )
+
+    if st.button("⚡ Capture & Save", use_container_width=True):
+
+        if not url.strip():
+            st.warning("Please enter an API URL.")
 
         else:
+            with st.spinner("Capturing API response..."):
+                result = make_request(url)
 
-            old_path = snapshots_dir / old_snapshot_name
-            new_path = snapshots_dir / new_snapshot_name
+            if result["error"]:
+                st.error(result["error"])
 
-            with open(old_path, "r", encoding="utf-8") as file:
-                old_snapshot = json.load(file)
+            else:
+                snapshot = {
+                    "url": url,
+                    "status_code": result["status_code"],
+                    "captured_at": datetime.now(timezone.utc).isoformat(),
+                    "response": result["data"],
+                    "error": None
+                }
 
-            with open(new_path, "r", encoding="utf-8") as file:
-                new_snapshot = json.load(file)
-
-            old_response = old_snapshot["response"]
-            new_response = new_snapshot["response"]
-
-            changes = compare_json(
-                old_response,
-                new_response
-            )
-
-            report = analyze_changes(changes)
-
-            if report:
-
-                st.warning(
-                    f"{len(report)} change(s) detected!"
+                filename = (
+                    "snapshot_"
+                    + datetime.now(timezone.utc).strftime(
+                        "%Y%m%d_%H%M%S_%f"
+                    )
+                    + ".json"
                 )
 
-                for index, item in enumerate(report, start=1):
+                file_path = SNAPSHOTS_DIR / filename
 
-                    st.subheader(f"Change {index}")
+                with open(file_path, "w", encoding="utf-8") as file:
+                    json.dump(snapshot, file, indent=4)
 
-                    st.write("**Field:**", item["field"])
-                    st.write("**Change Type:**", item["type"])
+                st.success("Snapshot captured successfully!")
 
-                    severity = item["severity"]
+                col1, col2 = st.columns(2)
 
-                    if severity == "HIGH":
-                        st.error(f"Severity: {severity}")
-                    elif severity == "MEDIUM":
-                        st.warning(f"Severity: {severity}")
-                    else:
-                        st.success(f"Severity: {severity}")
+                with col1:
+                    st.metric("Status Code", result["status_code"])
 
-                    st.write("**Details:**", item["message"])
+                with col2:
+                    st.metric(
+                        "Response Type",
+                        type(result["data"]).__name__
+                    )
 
-                    st.divider()
+                st.subheader("Response Data")
+                st.json(result["data"])
+
+                st.caption(f"Saved as: {filename}")
+
+
+# ------------------------------
+# SNAPSHOTS PAGE
+# ------------------------------
+
+elif page == "Snapshots":
+
+    st.title("Saved Snapshots")
+
+    snapshots = get_snapshots()
+
+    search = st.text_input(
+        "🔍 Search snapshots",
+        placeholder="Search by filename or API URL..."
+    )
+
+    filtered_snapshots = []
+
+    for file in snapshots:
+        snapshot = load_snapshot(file)
+
+        if (
+            search.lower() in file.name.lower()
+            or search.lower() in snapshot.get("url", "").lower()
+        ):
+            filtered_snapshots.append(file)
+
+    st.caption(f"{len(filtered_snapshots)} snapshot(s) found")
+
+    if filtered_snapshots:
+
+        for file in filtered_snapshots:
+
+            snapshot = load_snapshot(file)
+
+            with st.expander(file.name):
+
+                st.write("**API URL:**", snapshot.get("url", "Unknown"))
+                st.write(
+                    "**Status Code:**",
+                    snapshot.get("status_code", "Unknown")
+                )
+                st.write(
+                    "**Captured At:**",
+                    snapshot.get("captured_at", "Unknown")
+                )
+
+                st.subheader("Response")
+                st.json(snapshot.get("response"))
+
+                if st.button(
+                    "🗑️ Delete Snapshot",
+                    key=f"delete_{file.name}"
+                ):
+                    file.unlink()
+                    st.success("Snapshot deleted!")
+                    st.rerun()
+
+    else:
+        st.info("No matching snapshots found.")
+
+
+# ------------------------------
+# COMPARE SNAPSHOTS PAGE
+# ------------------------------
+
+elif page == "Compare Snapshots":
+
+    st.title("Snapshot Comparison")
+
+    snapshots = get_snapshots()
+
+    if len(snapshots) < 2:
+
+        st.info("You need at least two snapshots to compare.")
+
+    else:
+
+        snapshot_names = [file.name for file in snapshots]
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            old_name = st.selectbox(
+                "Older Snapshot",
+                snapshot_names,
+                index=len(snapshot_names) - 1
+            )
+
+        with col2:
+            new_name = st.selectbox(
+                "Newer Snapshot",
+                snapshot_names,
+                index=0
+            )
+
+        if st.button("Compare Versions", use_container_width=True):
+
+            if old_name == new_name:
+
+                st.warning("Please select two different snapshots.")
 
             else:
 
-                st.success("No changes detected!")
+                old_snapshot = load_snapshot(SNAPSHOTS_DIR / old_name)
+                new_snapshot = load_snapshot(SNAPSHOTS_DIR / new_name)
+
+                changes = compare_json(
+                    old_snapshot["response"],
+                    new_snapshot["response"]
+                )
+
+                report = analyze_changes(changes)
+
+                st.divider()
+
+                if report:
+
+                    st.warning(f"{len(report)} change(s) detected!")
+
+                    high = sum(
+                        1 for item in report
+                        if item["severity"] == "HIGH"
+                    )
+
+                    medium = sum(
+                        1 for item in report
+                        if item["severity"] == "MEDIUM"
+                    )
+
+                    low = sum(
+                        1 for item in report
+                        if item["severity"] == "LOW"
+                    )
+
+                    col1, col2, col3 = st.columns(3)
+
+                    col1.metric("High Severity", high)
+                    col2.metric("Medium Severity", medium)
+                    col3.metric("Low Severity", low)
+
+                    st.divider()
+
+                    for index, item in enumerate(report, start=1):
+
+                        with st.expander(
+                            f"{index}. {item['field']} — {item['severity']}",
+                            expanded=True
+                        ):
+
+                            st.write("**Change Type:**", item["type"])
+                            st.write("**Severity:**", item["severity"])
+                            st.write("**Details:**", item["message"])
+
+                else:
+
+                    st.success("No changes detected!")
