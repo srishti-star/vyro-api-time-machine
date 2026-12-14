@@ -10,6 +10,20 @@ It helps developers understand how APIs evolve and detect unexpected changes in 
 
 [Launch VYRO API Time Machine](https://vyro-api-time-machine.onrender.com)
 
+## Screenshots
+
+### Dashboard
+
+![VYRO Dashboard](screenshots/dashboard.png)
+
+### API Capture
+
+![API Capture](screenshots/api-capture.png)
+
+### Snapshot Comparison
+
+![Snapshot Comparison](screenshots/comparison.png)
+
 ## Features
 
 - **API Capture:** Send HTTP requests and capture API responses.
@@ -51,6 +65,11 @@ api-time-machine/
 │
 ├── requirements.txt
 ├── README.md
+│
+├── screenshots/
+│   ├── dashboard.png
+│   ├── api-capture.png
+│   └── comparison.png
 │
 └── snapshots/
 ```
