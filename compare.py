@@ -1,35 +1,85 @@
 
-import json
-from pathlib import Path
+def compare_json(old, new, path=""):
+    changes = []
+
+    if type(old) != type(new):
+        changes.append({
+            "type": "TYPE_CHANGED",
+            "field": path,
+            "old": type(old).__name__,
+            "new": type(new).__name__
+        })
+        return changes
+
+    if isinstance(old, dict):
+        old_keys = set(old.keys())
+        new_keys = set(new.keys())
+
+        for key in sorted(old_keys - new_keys):
+            changes.append({
+                "type": "FIELD_REMOVED",
+                "field": f"{path}.{key}".strip(".")
+            })
+
+        for key in sorted(new_keys - old_keys):
+            changes.append({
+                "type": "FIELD_ADDED",
+                "field": f"{path}.{key}".strip(".")
+            })
+
+        for key in sorted(old_keys & new_keys):
+            new_path = f"{path}.{key}".strip(".")
+            changes.extend(
+                compare_json(old[key], new[key], new_path)
+            )
+
+    elif isinstance(old, list):
+        for i, (old_item, new_item) in enumerate(zip(old, new)):
+            changes.extend(
+                compare_json(old_item, new_item, f"{path}[{i}]")
+            )
+
+        if len(old) > len(new):
+            changes.append({
+                "type": "LIST_ITEMS_REMOVED",
+                "field": path
+            })
+        elif len(new) > len(old):
+            changes.append({
+                "type": "LIST_ITEMS_ADDED",
+                "field": path
+            })
+
+    elif old != new:
+        changes.append({
+            "type": "VALUE_CHANGED",
+            "field": path,
+            "old": old,
+            "new": new
+        })
+
+    return changes
 
 
-def compare_snapshots(old_data, new_data):
-
-    old_fields = set(old_data.keys())
-    new_fields = set(new_data.keys())
-
-    added = new_fields - old_fields
-    removed = old_fields - new_fields
-
-    return {
-        "added_fields": list(added),
-        "removed_fields": list(removed)
-    }
-
-
-old_snapshot = {
+old_response = {
     "id": 1,
-    "name": "Alex",
-    "email": "alex@example.com"
+    "user": {
+        "name": "Alex",
+        "email": "alex@example.com"
+    },
+    "active": True
 }
 
-new_snapshot = {
+new_response = {
     "id": 1,
-    "name": "Alex",
-    "phone": "1234567890"
+    "user": {
+        "name": "Alexander",
+        "phone": "1234567890"
+    },
+    "active": "yes"
 }
 
-result = compare_snapshots(old_snapshot, new_snapshot)
+results = compare_json(old_response, new_response)
 
-print("Added fields:", result["added_fields"])
-print("Removed fields:", result["removed_fields"])
+for change in results:
+    print(change)
