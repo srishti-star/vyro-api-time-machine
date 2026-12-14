@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from api_client import make_request
 from compare import compare_json
+from analyzer import analyze_changes
 
 
 # ------------------------------
@@ -50,7 +51,6 @@ if st.button("Capture & Save Snapshot"):
         st.warning("Please enter an API URL.")
 
     else:
-
         with st.spinner("Capturing API response..."):
             result = make_request(url)
 
@@ -58,7 +58,6 @@ if st.button("Capture & Save Snapshot"):
             st.error(result["error"])
 
         else:
-
             snapshot = {
                 "url": url,
                 "status_code": result["status_code"],
@@ -80,7 +79,7 @@ if st.button("Capture & Save Snapshot"):
 
             file_path = snapshots_dir / filename
 
-            with open(file_path, "w") as file:
+            with open(file_path, "w", encoding="utf-8") as file:
                 json.dump(snapshot, file, indent=4)
 
             st.success("Snapshot captured and saved!")
@@ -110,23 +109,17 @@ st.divider()
 st.header("Saved Snapshots")
 
 snapshots_dir = Path("snapshots")
+snapshots_dir.mkdir(exist_ok=True)
 
-if snapshots_dir.exists():
+snapshot_files = sorted(
+    snapshots_dir.glob("*.json"),
+    key=lambda file: file.stat().st_mtime,
+    reverse=True
+)
 
-    snapshot_files = sorted(
-        snapshots_dir.glob("*.json"),
-        key=lambda file: file.stat().st_mtime,
-        reverse=True
-    )
-
-    if snapshot_files:
-
-        for file in snapshot_files:
-            st.write(f"📄 {file.name}")
-
-    else:
-        st.info("No snapshots saved yet.")
-
+if snapshot_files:
+    for file in snapshot_files:
+        st.write(f"📄 {file.name}")
 else:
     st.info("No snapshots saved yet.")
 
@@ -139,7 +132,7 @@ st.divider()
 st.header("Snapshot Comparison")
 
 snapshot_files = sorted(
-    Path("snapshots").glob("*.json"),
+    snapshots_dir.glob("*.json"),
     key=lambda file: file.stat().st_mtime
 )
 
@@ -178,13 +171,13 @@ else:
 
         else:
 
-            old_path = Path("snapshots") / old_snapshot_name
-            new_path = Path("snapshots") / new_snapshot_name
+            old_path = snapshots_dir / old_snapshot_name
+            new_path = snapshots_dir / new_snapshot_name
 
-            with open(old_path, "r") as file:
+            with open(old_path, "r", encoding="utf-8") as file:
                 old_snapshot = json.load(file)
 
-            with open(new_path, "r") as file:
+            with open(new_path, "r", encoding="utf-8") as file:
                 new_snapshot = json.load(file)
 
             old_response = old_snapshot["response"]
@@ -195,39 +188,31 @@ else:
                 new_response
             )
 
-            if changes:
+            report = analyze_changes(changes)
+
+            if report:
 
                 st.warning(
-                    f"{len(changes)} change(s) detected!"
+                    f"{len(report)} change(s) detected!"
                 )
 
-                for index, change in enumerate(
-                    changes, start=1
-                ):
+                for index, item in enumerate(report, start=1):
 
                     st.subheader(f"Change {index}")
 
-                    st.write(
-                        "**Change Type:**",
-                        change["type"]
-                    )
+                    st.write("**Field:**", item["field"])
+                    st.write("**Change Type:**", item["type"])
 
-                    st.write(
-                        "**Field:**",
-                        change["field"]
-                    )
+                    severity = item["severity"]
 
-                    if "old" in change:
-                        st.write(
-                            "**Old Value:**",
-                            change["old"]
-                        )
+                    if severity == "HIGH":
+                        st.error(f"Severity: {severity}")
+                    elif severity == "MEDIUM":
+                        st.warning(f"Severity: {severity}")
+                    else:
+                        st.success(f"Severity: {severity}")
 
-                    if "new" in change:
-                        st.write(
-                            "**New Value:**",
-                            change["new"]
-                        )
+                    st.write("**Details:**", item["message"])
 
                     st.divider()
 
