@@ -30,3 +30,19 @@ def test_type_changed():
     report = analyze_changes(changes)
 
     assert report[0]["severity"] == "HIGH"
+
+
+def test_value_changed():
+    changes = [
+        {"type": "VALUE_CHANGED", "field": "name"}
+    ]
+
+    report = analyze_changes(changes)
+
+    assert report[0]["severity"] == "MEDIUM"
+
+
+def test_empty_changes():
+    report = analyze_changes([])
+
+    assert report == []

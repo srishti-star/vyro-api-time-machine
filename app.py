@@ -83,8 +83,25 @@ def get_snapshots():
 
 
 def load_snapshot(file_path):
-    with open(file_path, "r", encoding="utf-8") as file:
-        return json.load(file)
+    try:
+        with open(file_path, "r", encoding="utf-8") as file:
+            snapshot = json.load(file)
+
+        if not isinstance(snapshot, dict):
+            raise ValueError("Snapshot must be a JSON object.")
+
+        if "response" not in snapshot:
+            raise ValueError("Snapshot is missing the response field.")
+
+        return snapshot
+
+    except json.JSONDecodeError:
+        st.error(f"Corrupted snapshot file: {file_path.name}")
+        return None
+
+    except (OSError, ValueError) as error:
+        st.error(f"Could not load {file_path.name}: {error}")
+        return None
 
 
 # ------------------------------
@@ -122,9 +139,12 @@ if page == "Dashboard":
     st.subheader("Recent Snapshots")
 
     if snapshots:
+
         for file in snapshots[:5]:
             st.write(f"📄 {file.name}")
+
     else:
+
         st.info("No snapshots yet. Capture your first API response!")
 
     st.divider()
@@ -244,6 +264,9 @@ elif page == "Snapshots":
 
         snapshot = load_snapshot(file)
 
+        if snapshot is None:
+            continue
+
         if (
             search.lower() in file.name.lower()
             or search.lower() in snapshot.get("url", "").lower()
@@ -260,6 +283,9 @@ elif page == "Snapshots":
 
             snapshot = load_snapshot(file)
 
+            if snapshot is None:
+                continue
+
             with st.expander(file.name):
 
                 st.write(
@@ -272,9 +298,7 @@ elif page == "Snapshots":
                     snapshot.get("status_code", "Unknown")
                 )
 
-                response_time = snapshot.get(
-                    "response_time_ms"
-                )
+                response_time = snapshot.get("response_time_ms")
 
                 st.write(
                     "**Response Time:**",
@@ -318,7 +342,6 @@ elif page == "Snapshots":
                 ):
 
                     file.unlink()
-
                     st.success("Snapshot deleted!")
                     st.rerun()
 
@@ -337,14 +360,23 @@ elif page == "Compare Snapshots":
 
     snapshots = get_snapshots()
 
-    if len(snapshots) < 2:
+    valid_snapshots = []
 
-        st.info("You need at least two snapshots to compare.")
+    for file in snapshots:
+
+        snapshot = load_snapshot(file)
+
+        if snapshot is not None:
+            valid_snapshots.append(file)
+
+    if len(valid_snapshots) < 2:
+
+        st.info("You need at least two valid snapshots to compare.")
 
     else:
 
         snapshot_names = [
-            file.name for file in snapshots
+            file.name for file in valid_snapshots
         ]
 
         col1, col2 = st.columns(2)
@@ -386,69 +418,71 @@ elif page == "Compare Snapshots":
                     SNAPSHOTS_DIR / new_name
                 )
 
-                changes = compare_json(
-                    old_snapshot["response"],
-                    new_snapshot["response"]
-                )
+                if old_snapshot is not None and new_snapshot is not None:
 
-                report = analyze_changes(changes)
-
-                st.divider()
-
-                if report:
-
-                    st.warning(
-                        f"{len(report)} change(s) detected!"
+                    changes = compare_json(
+                        old_snapshot["response"],
+                        new_snapshot["response"]
                     )
 
-                    high = sum(
-                        1 for item in report
-                        if item["severity"] == "HIGH"
-                    )
-
-                    medium = sum(
-                        1 for item in report
-                        if item["severity"] == "MEDIUM"
-                    )
-
-                    low = sum(
-                        1 for item in report
-                        if item["severity"] == "LOW"
-                    )
-
-                    col1, col2, col3 = st.columns(3)
-
-                    col1.metric("High Severity", high)
-                    col2.metric("Medium Severity", medium)
-                    col3.metric("Low Severity", low)
+                    report = analyze_changes(changes)
 
                     st.divider()
 
-                    for index, item in enumerate(
-                        report,
-                        start=1
-                    ):
+                    if report:
 
-                        with st.expander(
-                            f"{index}. {item['field']} — {item['severity']}",
-                            expanded=True
+                        st.warning(
+                            f"{len(report)} change(s) detected!"
+                        )
+
+                        high = sum(
+                            1 for item in report
+                            if item["severity"] == "HIGH"
+                        )
+
+                        medium = sum(
+                            1 for item in report
+                            if item["severity"] == "MEDIUM"
+                        )
+
+                        low = sum(
+                            1 for item in report
+                            if item["severity"] == "LOW"
+                        )
+
+                        col1, col2, col3 = st.columns(3)
+
+                        col1.metric("High Severity", high)
+                        col2.metric("Medium Severity", medium)
+                        col3.metric("Low Severity", low)
+
+                        st.divider()
+
+                        for index, item in enumerate(
+                            report,
+                            start=1
                         ):
 
-                            st.write(
-                                "**Change Type:**",
-                                item["type"]
-                            )
+                            with st.expander(
+                                f"{index}. {item['field']} — {item['severity']}",
+                                expanded=True
+                            ):
 
-                            st.write(
-                                "**Severity:**",
-                                item["severity"]
-                            )
+                                st.write(
+                                    "**Change Type:**",
+                                    item["type"]
+                                )
 
-                            st.write(
-                                "**Details:**",
-                                item["message"]
-                            )
+                                st.write(
+                                    "**Severity:**",
+                                    item["severity"]
+                                )
 
-                else:
+                                st.write(
+                                    "**Details:**",
+                                    item["message"]
+                                )
 
-                    st.success("No changes detected!")
+                    else:
+
+                        st.success("No changes detected!")
