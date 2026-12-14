@@ -71,7 +71,7 @@ st.sidebar.caption("Developer Intelligence Platform")
 
 
 # ------------------------------
-# HELPER FUNCTION
+# HELPER FUNCTIONS
 # ------------------------------
 
 def get_snapshots():
@@ -88,7 +88,7 @@ def load_snapshot(file_path):
 
 
 # ------------------------------
-# DASHBOARD PAGE
+# DASHBOARD
 # ------------------------------
 
 if page == "Dashboard":
@@ -107,19 +107,15 @@ if page == "Dashboard":
 
     snapshots = get_snapshots()
 
+    total_size = sum(
+        file.stat().st_size for file in snapshots
+    ) / 1024
+
     col1, col2, col3 = st.columns(3)
 
-    with col1:
-        st.metric("Total Snapshots", len(snapshots))
-
-    with col2:
-        st.metric(
-            "Stored Data",
-            f"{sum(f.stat().st_size for f in snapshots) / 1024:.1f} KB"
-        )
-
-    with col3:
-        st.metric("Core Engine", "Operational")
+    col1.metric("Total Snapshots", len(snapshots))
+    col2.metric("Stored Data", f"{total_size:.1f} KB")
+    col3.metric("Core Engine", "Operational")
 
     st.divider()
 
@@ -143,7 +139,7 @@ if page == "Dashboard":
 
 
 # ------------------------------
-# CAPTURE API PAGE
+# CAPTURE API
 # ------------------------------
 
 elif page == "Capture API":
@@ -158,20 +154,33 @@ elif page == "Capture API":
     if st.button("⚡ Capture & Save", use_container_width=True):
 
         if not url.strip():
+
             st.warning("Please enter an API URL.")
 
         else:
+
             with st.spinner("Capturing API response..."):
                 result = make_request(url)
 
             if result["error"]:
+
                 st.error(result["error"])
 
+                if result["status_code"] is not None:
+                    st.metric("Status Code", result["status_code"])
+
+                st.metric(
+                    "Time Taken",
+                    f"{result['response_time_ms']} ms"
+                )
+
             else:
+
                 snapshot = {
                     "url": url,
                     "status_code": result["status_code"],
                     "captured_at": datetime.now(timezone.utc).isoformat(),
+                    "response_time_ms": result["response_time_ms"],
                     "response": result["data"],
                     "error": None
                 }
@@ -193,14 +202,20 @@ elif page == "Capture API":
 
                 col1, col2 = st.columns(2)
 
-                with col1:
-                    st.metric("Status Code", result["status_code"])
+                col1.metric(
+                    "Status Code",
+                    result["status_code"]
+                )
 
-                with col2:
-                    st.metric(
-                        "Response Type",
-                        type(result["data"]).__name__
-                    )
+                col2.metric(
+                    "Response Time",
+                    f"{result['response_time_ms']} ms"
+                )
+
+                st.write(
+                    "Response Type:",
+                    type(result["data"]).__name__
+                )
 
                 st.subheader("Response Data")
                 st.json(result["data"])
@@ -209,7 +224,7 @@ elif page == "Capture API":
 
 
 # ------------------------------
-# SNAPSHOTS PAGE
+# SAVED SNAPSHOTS
 # ------------------------------
 
 elif page == "Snapshots":
@@ -226,6 +241,7 @@ elif page == "Snapshots":
     filtered_snapshots = []
 
     for file in snapshots:
+
         snapshot = load_snapshot(file)
 
         if (
@@ -234,7 +250,9 @@ elif page == "Snapshots":
         ):
             filtered_snapshots.append(file)
 
-    st.caption(f"{len(filtered_snapshots)} snapshot(s) found")
+    st.caption(
+        f"{len(filtered_snapshots)} snapshot(s) found"
+    )
 
     if filtered_snapshots:
 
@@ -244,11 +262,27 @@ elif page == "Snapshots":
 
             with st.expander(file.name):
 
-                st.write("**API URL:**", snapshot.get("url", "Unknown"))
+                st.write(
+                    "**API URL:**",
+                    snapshot.get("url", "Unknown")
+                )
+
                 st.write(
                     "**Status Code:**",
                     snapshot.get("status_code", "Unknown")
                 )
+
+                response_time = snapshot.get(
+                    "response_time_ms"
+                )
+
+                st.write(
+                    "**Response Time:**",
+                    f"{response_time} ms"
+                    if response_time is not None
+                    else "N/A (older snapshot)"
+                )
+
                 st.write(
                     "**Captured At:**",
                     snapshot.get("captured_at", "Unknown")
@@ -258,19 +292,43 @@ elif page == "Snapshots":
                 st.json(snapshot.get("response"))
 
                 if st.button(
+                    "▶ Replay Saved Response",
+                    key=f"replay_{file.name}"
+                ):
+
+                    st.success(
+                        "Replaying saved response — no new API request sent."
+                    )
+
+                    st.write(
+                        "Original API URL:",
+                        snapshot.get("url")
+                    )
+
+                    st.write(
+                        "Original Status Code:",
+                        snapshot.get("status_code")
+                    )
+
+                    st.json(snapshot.get("response"))
+
+                if st.button(
                     "🗑️ Delete Snapshot",
                     key=f"delete_{file.name}"
                 ):
+
                     file.unlink()
+
                     st.success("Snapshot deleted!")
                     st.rerun()
 
     else:
+
         st.info("No matching snapshots found.")
 
 
 # ------------------------------
-# COMPARE SNAPSHOTS PAGE
+# COMPARE SNAPSHOTS
 # ------------------------------
 
 elif page == "Compare Snapshots":
@@ -285,11 +343,14 @@ elif page == "Compare Snapshots":
 
     else:
 
-        snapshot_names = [file.name for file in snapshots]
+        snapshot_names = [
+            file.name for file in snapshots
+        ]
 
         col1, col2 = st.columns(2)
 
         with col1:
+
             old_name = st.selectbox(
                 "Older Snapshot",
                 snapshot_names,
@@ -297,22 +358,33 @@ elif page == "Compare Snapshots":
             )
 
         with col2:
+
             new_name = st.selectbox(
                 "Newer Snapshot",
                 snapshot_names,
                 index=0
             )
 
-        if st.button("Compare Versions", use_container_width=True):
+        if st.button(
+            "Compare Versions",
+            use_container_width=True
+        ):
 
             if old_name == new_name:
 
-                st.warning("Please select two different snapshots.")
+                st.warning(
+                    "Please select two different snapshots."
+                )
 
             else:
 
-                old_snapshot = load_snapshot(SNAPSHOTS_DIR / old_name)
-                new_snapshot = load_snapshot(SNAPSHOTS_DIR / new_name)
+                old_snapshot = load_snapshot(
+                    SNAPSHOTS_DIR / old_name
+                )
+
+                new_snapshot = load_snapshot(
+                    SNAPSHOTS_DIR / new_name
+                )
 
                 changes = compare_json(
                     old_snapshot["response"],
@@ -325,7 +397,9 @@ elif page == "Compare Snapshots":
 
                 if report:
 
-                    st.warning(f"{len(report)} change(s) detected!")
+                    st.warning(
+                        f"{len(report)} change(s) detected!"
+                    )
 
                     high = sum(
                         1 for item in report
@@ -350,16 +424,30 @@ elif page == "Compare Snapshots":
 
                     st.divider()
 
-                    for index, item in enumerate(report, start=1):
+                    for index, item in enumerate(
+                        report,
+                        start=1
+                    ):
 
                         with st.expander(
                             f"{index}. {item['field']} — {item['severity']}",
                             expanded=True
                         ):
 
-                            st.write("**Change Type:**", item["type"])
-                            st.write("**Severity:**", item["severity"])
-                            st.write("**Details:**", item["message"])
+                            st.write(
+                                "**Change Type:**",
+                                item["type"]
+                            )
+
+                            st.write(
+                                "**Severity:**",
+                                item["severity"]
+                            )
+
+                            st.write(
+                                "**Details:**",
+                                item["message"]
+                            )
 
                 else:
 
